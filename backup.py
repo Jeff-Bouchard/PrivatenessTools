@@ -79,7 +79,7 @@ class Backup:
 
             key = manager.KeyFromSeed(seed.strip())
 
-            if manager.unpackKeys(key, filename):
+            if manager.unpackKeys(bytes(key, 'utf-8'), filename):
                 print (" *** Keys unpacked to {} directory".format(manager.directory))
 
         elif ARGS.args(['restore']):
