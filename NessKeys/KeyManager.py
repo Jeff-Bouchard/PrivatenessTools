@@ -940,14 +940,16 @@ class KeyManager:
 
         return {'private': private_list, 'public': public_list, 'verify': verify_list, 'current': 0}
 
-    def __keypair_seed(self, seed: bytes):
+    def __keypair_seed(self, seed: bytes, os_random: bytes = None):
         # SigningKey(seed).generate() made a brand-new random key and threw the seed
         # away, so the UHE-PRNG (Ultra High Entropy Pseudo-Random Number Generator)
         # seed and the entropy level never reached the key.
         # The 32-byte ed25519 seed is now SHA-256 over the UHE-PRNG seed and 32 bytes
         # from the operating system's random generator: the key comes from the
         # entropy path, and is never weaker than the operating system's randomness.
-        key_seed = SHA256.new(b'PrivateNess keypair seed v1' + seed + os.urandom(32)).digest()
+        if os_random is None:
+            os_random = os.urandom(32)
+        key_seed = SHA256.new(b'PrivateNess keypair seed v1' + seed + os_random).digest()
         signing_key = SigningKey(key_seed)
         signing__key = signing_key.encode(encoder=Base64Encoder).decode('utf-8')
         private_key = PrivateKey(b64decode(signing__key))
