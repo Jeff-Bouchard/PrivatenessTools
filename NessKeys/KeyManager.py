@@ -18,7 +18,6 @@ from nacl.public import PrivateKey, PublicKey
 from nacl.encoding import Base64Encoder
 import validators
 import lxml.etree as etree
-from random_word import RandomWords
 
 import NessKeys.interfaces.NessKey as NessKey
 from NessKeys.keys.Files import Files as FilesKey
