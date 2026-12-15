@@ -123,6 +123,15 @@ user@robocop:~/Code/PrivatenessTools$ ./fileinfo w.jpg
 ### On Client
 On client all keys are stored in `~/privateness-keys/*.json` directory, directories are stored in `directories.json` and files are stored in `files.json`.
 
+### Key file permissions
+Key files hold private keys, so PrivatenessTools writes them readable by their owner only (mode 0600), and keeps `~/.privateness-keys` closed to other accounts (mode 0700). Folders and files made by older versions are tightened the next time a key is saved.
+
+To check a machine, run as the account that owns the keys:
+```
+bash check-key-permissions.sh ~/.privateness-keys .
+```
+Add `--fix` to tighten what it finds. Add the folder you run `./keygen` in, because `node.key.json` and faucet keys are written there.
+
 ## Key generation
 ### ./keygen
 ```
