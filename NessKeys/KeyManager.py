@@ -68,8 +68,16 @@ class KeyManager:
         self.__key_maker = key_maker
         self.directory = str(Path.home()) + "/.privateness-keys"
 
+        # The keys directory holds every private key of this account:
+        # only its owner may list or open it (mode 0700).
         if not os.path.exists(self.directory):
-            os.mkdir(self.directory)
+            os.mkdir(self.directory, 0o700)
+
+        try:
+            if hasattr(os, 'getuid') and os.stat(self.directory).st_uid == os.getuid():
+                os.chmod(self.directory, 0o700)
+        except OSError:
+            pass
 
         keys = glob.glob(self.directory + '/*.json')
 
@@ -934,8 +942,14 @@ class KeyManager:
         return {'private': private_list, 'public': public_list, 'verify': verify_list, 'current': 0}
 
     def __keypair_seed(self, seed: bytes):
-        SK = SigningKey(seed)
-        signing_key = SK.generate()
+        # SigningKey(seed).generate() made a brand-new random key and threw the seed
+        # away, so the UHE-PRNG (Ultra High Entropy Pseudo-Random Number Generator)
+        # seed and the entropy level never reached the key.
+        # The 32-byte ed25519 seed is now SHA-256 over the UHE-PRNG seed and 32 bytes
+        # from the operating system's random generator: the key comes from the
+        # entropy path, and is never weaker than the operating system's randomness.
+        key_seed = SHA256.new(b'PrivateNess keypair seed v1' + seed + os.urandom(32)).digest()
+        signing_key = SigningKey(key_seed)
         signing__key = signing_key.encode(encoder=Base64Encoder).decode('utf-8')
         private_key = PrivateKey(b64decode(signing__key))
         verify__key = signing_key.verify_key.encode(encoder=Base64Encoder).decode('utf-8')

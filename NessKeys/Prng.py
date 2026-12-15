@@ -101,7 +101,9 @@ class UhePrng:
 		which is used to pour entropy into the PRNG.
 	'''
 	def hash(self, *arguments):
-		for i in range(0, len(arguments) - 1):
+		# Every argument is mixed in. The old loop stopped one short, so a single
+		# argument (the only way add_entropy() calls it) changed nothing at all.
+		for i in range(0, len(arguments)):
 			for j in range(0, self.o - 1):
 				self.s[j] -= self.mash(arguments[i]);
 				if self.s[j] < 0:
@@ -159,8 +161,8 @@ class UhePrng:
 	'''
 	def add_entropy(self, *arguments):
 		args = []
-		for i in range(0, len(arguments) - 1):
-			args.append(arguments[i])
+		for i in range(0, len(arguments)):
+			args.append(str(arguments[i]))
 
 		self.hash(str(time.time()) + ' ' + ''.join(args) + str(random.random()))
 
@@ -173,12 +175,11 @@ class UhePrng:
 		# we now pull the requested number of pseudo-random numbers from our the generator
 		# file = open('/dev/random', 'rb')
 
+		# generate() must stay deterministic: KeyFromSeed() rebuilds a backup key from
+		# its seed words with it. No entropy is added here (the old code called
+		# add_entropy() with an undefined b64encode, which crashed with NameError,
+		# and add_entropy() mixed nothing in, so the numbers are the same as before).
 		for i in range(0, count - 1):
-			# rand = file.read(1024)
-			rand = b64encode(os.urandom(1024)).decode('utf-8')
-
-			self.add_entropy(rand)
-
 			result.append(self.random(rng))
 
 		# file.close()

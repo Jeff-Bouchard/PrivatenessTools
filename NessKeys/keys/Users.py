@@ -117,7 +117,8 @@ class Users(NessKey):
         return self.__users
 
     def findUser(self, username: str):
-        if username in self.__users:
+        # A fresh machine has no users yet (self.__users is False)
+        if self.__users and username in self.__users:
             return self.__users[username]
         else:
             return False
