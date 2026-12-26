@@ -36,23 +36,31 @@ class Noder:
 
             try:
                 fm.remove(file_shadowname)
+                fm.saveKeys()
 
             except FileNotExist as e:
                 print("File {} not found".format(e.filename))
+                sys.exit(1)
             except MyNodesFileDoesNotExist as e:
                 print("MY NODES file not found.")
-                print("RUN ./node set node-url")
+                print("RUN ./node sel node-url")
+                sys.exit(1)
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
             except NodeNotFound as e:
                 print("NODE '{}' is not in nodes list".format(e.node))
+                sys.exit(1)
             except NodeError as e:
-                print("Error on remote node: " + e.error)
+                print("Error: " + e.error)
+                sys.exit(1)
             except AuthError as e:
-                print("Responce verification error")
+                print("The answer is not signed by this node")
+                sys.exit(1)
             except NodeNotSelected as e:
                 print("Current node is not set or not joined, try: ./node sel <node_url>")
+                sys.exit(1)
 
         elif len(sys.argv) == 3 and sys.argv[1].lower() == 'local':
             file_shadowname = sys.argv[2]
@@ -62,23 +70,31 @@ class Noder:
 
             try:
                 fm.removeLocal(file_shadowname)
+                fm.saveKeys()
 
             except FileNotExist as e:
                 print("File {} not found".format(e.filename))
+                sys.exit(1)
             except MyNodesFileDoesNotExist as e:
                 print("MY NODES file not found.")
-                print("RUN ./node set node-url")
+                print("RUN ./node sel node-url")
+                sys.exit(1)
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
             except NodeNotFound as e:
                 print("NODE '{}' is not in nodes list".format(e.node))
+                sys.exit(1)
             except NodeError as e:
-                print("Error on remote node: " + e.error)
+                print("Error: " + e.error)
+                sys.exit(1)
             except AuthError as e:
-                print("Responce verification error")
+                print("The answer is not signed by this node")
+                sys.exit(1)
             except NodeNotSelected as e:
                 print("Current node is not set or not joined, try: ./node sel <node_url>")
+                sys.exit(1)
 
         else:
             self.__manual()

@@ -1,3 +1,4 @@
+from NessKeys.exceptions.NodeError import NodeError
 from NessKeys.KeyManager import KeyManager
 import NessKeys.Prng as prng
 
@@ -10,6 +11,7 @@ from NessKeys.exceptions.NodeNotFound import NodeNotFound
 from NessKeys.exceptions.NodeNotSelected import NodeNotSelected
 from NessKeys.exceptions.FileNotExist import FileNotExist
 from NessKeys.exceptions.DirectoryNotEmpty import DirectoryNotEmpty
+from NessKeys.exceptions.DirNotExist import DirNotExist
 
 from base64 import b64encode
 from base64 import b64decode
@@ -76,7 +78,7 @@ class FileManager:
             if cipher == 'salsa20':
                 key = generator.string(32)
             elif cipher == 'aes':
-                key = generator.string(16)
+                key = generator.string(32)
 
             for i in range (1, entropy):
                 rand = ''
@@ -116,6 +118,14 @@ class FileManager:
             t.align = 'l'
 
             print(t)
+
+            clear = [name for name in self.FilesService.readable()]
+
+            if clear:
+                print("")
+                print("\033[1;31m !!! READABLE on the node, name and content: {} \033[0m".format(', '.join(clear)))
+                print(" An older version sent these in clear. Get them (./download), remove them (./remove),")
+                print(" then upload them again: they are always sealed now.")
 
     def raw(self):
         if not self.NodesService.joined(self.current_node_name):
@@ -166,7 +176,10 @@ class FileManager:
         dir = self.KeyManager.getDirectory(directory)
 
         if dir == False:
-            raise DirectoryNotEmpty(dir['name'])
+            raise DirNotExist(directory)
+
+        if self.KeyManager.isFile(ID) and self.KeyManager.getFile(ID) == False:
+            raise FileNotExist(ID)
 
         if self.NodesService.joined(self.current_node_name):
             if self.KeyManager.isFile(ID):
@@ -193,15 +206,24 @@ class FileManager:
             t.align = 'l'
             print(t)
         else:
-            print("File {} does not exist".format(shadowname))
+            raise FileNotExist(shadowname)
 
     def remove(self, file_shadowname: str):
         if self.NodesService.joined(self.current_node_name):
-            self.FilesService.remove(file_shadowname)
+            if not self.FilesService.remove(file_shadowname):
+                raise FileNotExist(file_shadowname)
+
             self.KeyManager.removeFile(file_shadowname)
 
+            for folder in ('_enc', '_dec'):
+                left = os.path.join(os.getcwd(), folder, os.path.basename(file_shadowname))
+                if os.path.exists(left):
+                    os.remove(left)
+        else:
+            raise NodeNotSelected(self.current_node_name)
+
     def removeLocal(self, file_shadowname: str):
-        if self.NodesService.joined(km.getCurrentNodeName()):
+        if self.NodesService.joined(self.current_node_name):
             if self.KeyManager.getFile(file_shadowname) == False:
                 raise FileNotExist(file_shadowname)
             
@@ -266,7 +288,7 @@ class FileManager:
             t.align = 'r'
             t.add_row(["Total", humanize.naturalsize(quota['total'])])
             t.add_row(["Used", humanize.naturalsize(quota['used'])])
-            t.add_row(["Percentage", "{} %".format( round(quota['used'] * 100 / quota['total']) )])
+            t.add_row(["Percentage", "{} %".format( round(quota['used'] * 100 / max(1, quota['total'])) )])
             t.add_row(["Free", humanize.naturalsize(quota['free'])])
 
             print(t)
@@ -275,41 +297,6 @@ class FileManager:
 
     def tree(self):
         return self.KeyManager.tree()
-
-    def upload(self, filepath: str):
-        node_name = self.KeyManager.getCurrentNodeName()
-
-        if not os.path.exists(filepath):
-            raise FileNotExist(filepath)
-
-        if not self.NodesService.joined(node_name):
-            raise NodeNotSelected(node_name)
-        
-        shadowname = os.path.basename(filepath)
-
-        def ex_progress(km, shadowname):
-            return lambda progress : km.setFileProgress(shadowname, progress)
-
-        GLOBAL.fn_progress = ex_progress(self.KeyManager, shadowname)
-
-        def ex_halt(km, shadowname):
-            return lambda : km.setFilePaused(shadowname)
-
-        GLOBAL.fn_halt = ex_halt(self.KeyManager, shadowname)
-
-        def is_paused(km, shadowname):
-            def ret():
-                return km.isFilePaused(shadowname)
-
-            return ret
-
-        GLOBAL.fn_paused = is_paused(self.KeyManager, shadowname)
-
-        self.KeyManager.addFile(filepath, 'u', self.KeyManager.getCurrentDir(), shadowname)
-        self.FilesService.upload(filepath, shadowname)
-        self.KeyManager.setFileStatus(shadowname, 'n')
-
-        return shadowname
 
     def download(self, shadowname: str, path: str = ""):
         node_name = self.KeyManager.getCurrentNodeName()
@@ -362,9 +349,8 @@ class FileManager:
         if not self.NodesService.joined(node_name):
             raise NodeNotSelected(node_name)
 
-        filename = os.path.basename(filepath)
-
-        shadowname = self.KeyManager.findEncUplFile(filename)
+        filepath = os.path.abspath(filepath)
+        shadowname = self.KeyManager.findEncUplFile(filepath)
 
         if shadowname == False:
             shadowname = self.KeyManager.addFile(filepath, 'e', self.KeyManager.getCurrentDir())
@@ -388,9 +374,9 @@ class FileManager:
         GLOBAL.fn_paused = is_paused(self.KeyManager, shadowname)
 
         self.KeyManager.setFileStatus(shadowname, 'e')
-        encpath = self.FilesService.encrypt(filepath, shadowname)
+        encpath, fresh = self.FilesService.encrypt(filepath, shadowname)
         self.KeyManager.setFileStatus(shadowname, 'u')
-        self.FilesService.upload(encpath, shadowname)
+        self.FilesService.upload(encpath, shadowname, fresh)
         self.KeyManager.setFileStatus(shadowname, 'n')
         os.remove(encpath)
 
@@ -402,17 +388,17 @@ class FileManager:
     def runJob(self, shadowname: str):
         file = self.KeyManager.getFile(shadowname)
 
-        if file['status'] == 'u' :
-            if shadowname == file['filename']:
-                self.upload(file['filepath'])
-            else:
-                self.UploadEncrypt(file['filepath'])
-        elif file['status'] == 'e':
+        if file == False:
+            raise FileNotExist(shadowname)
+
+        self.KeyManager.setFileRun(shadowname)
+
+        if file['status'] in ('u', 'e'):
             self.UploadEncrypt(file['filepath'])
         elif file['status'] in ('w','d'):
             self.download(shadowname)
 
-        print("*** Job on file {} is paused".format(shadowname))
+        print("*** Job on file {} is done".format(shadowname))
 
     def filesKeyExist(self):
         files_key_shadowname = self.KeyManager.getBackupKey().getFilesShadowname()
@@ -515,6 +501,9 @@ class FileManager:
         self.KeyManager.initMyNodes()
 
         if self.current_node_name:
+            if not self.KeyManager.getBackupKey():
+                raise NodeError("no backup key yet. It seals the list of your files. RUN ./keygen backup 5, and write the seed down")
+
             self.initDirectoriesAndFilesKey()
 
     def saveKeys(self):

@@ -2,6 +2,7 @@ from ..JsonChecker.Checker import JsonChecker
 from ..JsonChecker.exceptions.LeafBuildException import LeafBuildException
 from ..interfaces.NessKey import NessKey
 import json
+from Crypto.Hash import SHA256
 
 class Backup(NessKey):
 
@@ -85,10 +86,14 @@ class Backup(NessKey):
         return self.__cipher
 
     def getFilesShadowname(self):
-        return self.__files_shadowname
+        return self.__files_shadowname or self.__name("files")
 
     def getDirsShadowname(self):
-        return self.__dirs_shadowname
+        return self.__dirs_shadowname or self.__name("dirs")
+
+    def __name(self, what: str) -> str:
+        h = SHA256.new(("ness-list|" + what + "|" + self.__key).encode()).hexdigest()
+        return h[:24] + '.' + h[24:28]
 
     def setSeed(self, seed: str):
         self.__seed = seed

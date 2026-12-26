@@ -4,10 +4,11 @@ from base64 import b32encode
 from base64 import b32decode
 from nacl.signing import SigningKey
 from nacl.signing import VerifyKey
+from nacl.exceptions import BadSignatureError
 from nacl.public import PrivateKey, PublicKey, SealedBox
 import json
 import urllib.parse
-import requests
+from ness import Web
 
 
 class NessAuth:
@@ -34,14 +35,14 @@ class NessAuth:
         auth_id = self.auth_id(user_private_key, node_url, node_nonce, username, user_nonce)
         url = node_full_url + "/" + shadowname + "/" + urllib.parse.quote_plus(auth_id)
         # print (url, auth_id)
-        return json.loads(requests.get(url, verify=False).text)
+        return json.loads(Web.get(url).text)
 
     def post_data_by_auth_id(self, data: bytes, node_full_url: str, user_private_key: str, node_url: str, node_nonce: str, username: str, shadowname: str,
                        user_nonce: str):
         auth_id = self.auth_id(user_private_key, node_url, node_nonce, username, user_nonce)
 
         url = node_full_url + "/" + shadowname + "/" + urllib.parse.quote_plus(auth_id)
-        result = requests.post(url, data = data, verify=False).text
+        result = Web.post(url, data = data, headers = {'Content-Type': 'application/octet-stream'}).text
         return json.loads(result)
 
     def get_responce_by_auth_id(self, node_full_url: str, user_private_key: str, node_url: str, node_nonce: str, username: str, shadowname: str,
@@ -49,7 +50,7 @@ class NessAuth:
         auth_id = self.auth_id(user_private_key, node_url, node_nonce, username, user_nonce)
 
         url = node_full_url + "/" + shadowname + "/" + urllib.parse.quote_plus(auth_id)
-        return requests.get(url, headers=headers, stream=True, verify=False)
+        return Web.get(url, headers=headers, stream=True)
 
 
     def get_by_two_way_encryption(self, node_full_url: str, data: str, node_public_key: str, user_private_key: str,
@@ -77,7 +78,7 @@ class NessAuth:
         params.update(additional_params)
 
         return json.loads(
-            requests.post(url, params, verify=False).text
+            Web.post(url, params).text
         )
 
     def verify_two_way_result(self, node_verify_key: str, result: dict):
@@ -169,7 +170,11 @@ class NessAuth:
         """
         # print(verify_key, data, sig)
         verify_key = VerifyKey(b64decode(verify_key))
-        return verify_key.verify(data.encode('utf-8'), b32decode(sig))
+        try:
+            verify_key.verify(data.encode('utf-8'), b32decode(sig))
+        except (BadSignatureError, ValueError):
+            return False
+        return True
 
     def encrypt(self, data: str, public_key: str):
         """

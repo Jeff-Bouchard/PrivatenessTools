@@ -55,21 +55,28 @@ class Jobs:
 
             except FileNotExist as e:
                 print("File '{}' does not exist".format(e.filename))
+                sys.exit(1)
             except NodeNotSelected as e:
                 print("Node '{}' is not joined".format(e.node_url))
                 print("RUN ./node sel node-url")
+                sys.exit(1)
             except MyNodesFileDoesNotExist as e:
                 print("MY NODES file not found.")
-                print("RUN ./node set node-url")
+                print("RUN ./node sel node-url")
+                sys.exit(1)
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
             except NodeNotFound as e:
                 print("NODE '{}' is not in nodes list".format(e.node))
+                sys.exit(1)
             except NodeError as e:
-                print("Error on remote node: " + e.error)
+                print("Error: " + e.error)
+                sys.exit(1)
             except AuthError as e:
-                print("Responce verification error")
+                print("The answer is not signed by this node")
+                sys.exit(1)
 
         elif ARGS.args(['pause', str]):
             shadowname = sys.argv[2]
@@ -83,21 +90,28 @@ class Jobs:
 
             except FileNotExist as e:
                 print("File '{}' does not exist".format(e.filename))
+                sys.exit(1)
             except NodeNotSelected as e:
                 print("Node '{}' is not joined".format(e.node_url))
                 print("RUN ./node sel node-url")
+                sys.exit(1)
             except MyNodesFileDoesNotExist as e:
                 print("MY NODES file not found.")
-                print("RUN ./node set node-url")
+                print("RUN ./node sel node-url")
+                sys.exit(1)
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
             except NodeNotFound as e:
                 print("NODE '{}' is not in nodes list".format(e.node))
+                sys.exit(1)
             except NodeError as e:
-                print("Error on remote node: " + e.error)
+                print("Error: " + e.error)
+                sys.exit(1)
             except AuthError as e:
-                print("Responce verification error")
+                print("The answer is not signed by this node")
+                sys.exit(1)
 
 
         elif ARGS.args(['run', str]):
@@ -112,21 +126,28 @@ class Jobs:
 
             except FileNotExist as e:
                 print("File '{}' does not exist".format(e.filename))
+                sys.exit(1)
             except NodeNotSelected as e:
                 print("Node '{}' is not joined".format(e.node_url))
                 print("RUN ./node sel node-url")
+                sys.exit(1)
             except MyNodesFileDoesNotExist as e:
                 print("MY NODES file not found.")
-                print("RUN ./node set node-url")
+                print("RUN ./node sel node-url")
+                sys.exit(1)
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
             except NodeNotFound as e:
                 print("NODE '{}' is not in nodes list".format(e.node))
+                sys.exit(1)
             except NodeError as e:
-                print("Error on remote node: " + e.error)
+                print("Error: " + e.error)
+                sys.exit(1)
             except AuthError as e:
-                print("Responce verification error")
+                print("The answer is not signed by this node")
+                sys.exit(1)
         else:
             self.__manual()
 

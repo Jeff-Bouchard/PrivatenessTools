@@ -1,4 +1,4 @@
-import requests
+from ness import Web
 import json
 import time
 
@@ -41,8 +41,7 @@ class BlockchainRPC:
             "id": 0,
         }
 
-        response = requests.post(url, json=payload)
-        response = requests.post(url, json=payload).json()
+        response = Web.post(url, json=payload).json()
 
         return response
 

@@ -62,7 +62,7 @@ user@robocop:~/Code/PrivatenessTools$ ./ls raw
 | yyze.67  | 69f5855cb9f21f1144f0ec01142a6f80b5e235f3 | 3322    |
 +----------+------------------------------------------+---------+
 ```
-`cgcu.94` is shadowname, this is a filename on service node, and a file is encrypted on client, each file is encrypted with it's own key. `w.jpg` is unencrypted file with custom shadowname=filename, this is a publicly shared file. Here is more informative file listing:
+`cgcu.94` is shadowname, this is a filename on service node, and a file is encrypted on client, each file is encrypted with it's own key. `w.jpg` was sent readable by an earlier version: `./ls` marks such files, download, remove and upload them again. Here is more informative file listing:
 ```
 user@robocop:~/Code/PrivatenessTools$ ./ls
  *** Contents of 4: /555/qwerty  
@@ -267,13 +267,12 @@ Keys directory: /home/user/.privateness-keys
 ```
 *** File upload
 ### USAGE:
-#### Upload and encrypt file on service node
- ./upload enc <path to your file to upload>
- ./upload encrypt <path to your file to upload>
-#### Upload file on service node with filename=shadowname
+#### Upload a file to the service node
  ./upload <path to your file to upload>
- ./upload pub <path to your file to upload>
- ./upload public <path to your file to upload>
+```
+Every file is sealed on this machine first, name included. Nothing readable is sent: `upload pub` is refused,
+and so is a node that is asked over plain http.
+```
 ```
 ### ./download
 ```

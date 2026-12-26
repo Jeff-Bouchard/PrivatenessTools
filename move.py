@@ -8,6 +8,7 @@ from NessKeys.exceptions.NodesFileDoesNotExist import NodesFileDoesNotExist
 from NessKeys.exceptions.NodeNotFound import NodeNotFound
 from NessKeys.exceptions.NodeError import NodeError
 from NessKeys.exceptions.AuthError import AuthError
+from NessKeys.exceptions.DirNotExist import DirNotExist
 from NessKeys.exceptions.FileNotExist import FileNotExist
 from NessKeys.exceptions.NodeNotSelected import NodeNotSelected
 
@@ -49,20 +50,30 @@ class DIR:
 
             except MyNodesFileDoesNotExist as e:
                 print("MY NODES file not found.")
-                print("RUN ./node set node-url")
+                print("RUN ./node sel node-url")
+                sys.exit(1)
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
             except NodeNotFound as e:
                 print("NODE '{}' is not in nodes list".format(e.node))
+                sys.exit(1)
             except NodeError as e:
-                print("Error on remote node: " + e.error)
+                print("Error: " + e.error)
+                sys.exit(1)
             except AuthError as e:
-                print("Responce verification error")
+                print("The answer is not signed by this node")
+                sys.exit(1)
+            except DirNotExist as e:
+                print("Directory {} does not exist".format(e.id))
+                sys.exit(1)
             except FileNotExist as e:
                 print("File {} does not exist".format(e.filename))
+                sys.exit(1)
             except NodeNotSelected as e:
                 print("Current node is not set or not joined, try: ./node sel <node_url>")
+                sys.exit(1)
 
         else:
             self.__manual()

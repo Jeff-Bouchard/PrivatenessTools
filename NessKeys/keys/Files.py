@@ -5,10 +5,8 @@ from ..JsonChecker.exceptions.LeafBuildException import LeafBuildException
 
 from NessKeys.exceptions.FileNotExist import FileNotExist
 
-import math
-import random
-import time
 import os
+import secrets
 
 class Files(NessKey):
     __files = {}
@@ -126,7 +124,7 @@ class Files(NessKey):
             return False
 
         for shadowname in self.__files[username][node_name]:
-            if self.__files[username][node_name][shadowname]['filename'] == filename and self.__files[username][node_name][shadowname]['filename'] != shadowname and self.__files[username][node_name][shadowname]['status'] in ('u', 'e'):
+            if self.__files[username][node_name][shadowname]['filepath'] == filename and self.__files[username][node_name][shadowname]['filename'] != shadowname and self.__files[username][node_name][shadowname]['status'] in ('u', 'e'):
                 return shadowname
 
         return False
@@ -142,16 +140,8 @@ class Files(NessKey):
             del self.__files[username][node_name][shadowname]
 
     def genShadowname(self):
-        alphabet_1 = ('q','w','r','t','y','p','s','d','f','g','h','k','l','z','x','c','v','b','n','m')
-        alphabet_2 = ('e','u','i','o','a')
-
-        random.seed(time.time())
-        rand = math.floor(random.uniform(11, 99))
-
-        return random.choice(alphabet_1) + \
-            random.choice(alphabet_1) + \
-            random.choice(alphabet_1) + \
-            random.choice(alphabet_2) + '.' + str(rand)
+        # 14 random bytes: guessed by nobody, and two files never get the same one
+        return secrets.token_hex(12) + '.' + secrets.token_hex(2)
 
     def addFile(self, username: str, node_name: str, filepath: str, status: chr, directory: int, shadowname: str = '') -> str:
         if shadowname == '':
@@ -276,4 +266,4 @@ class Files(NessKey):
             raise FileNotExist(shadowname)
 
         self.__files[username][node_name][shadowname]['filepath'] = ''
-        self.__files[username][node_name][shadowname]['size'] = ''
+        self.__files[username][node_name][shadowname]['size'] = 0

@@ -32,77 +32,56 @@ class Uploader:
     def __manual(self):
         print("*** File upload")
         print("### USAGE:")
-        print("#### Upload and encrypt file on service node")
-        print(" ./upload enc <path to your file to upload>")
-        print(" ./upload encrypt <path to your file to upload>")
-        print("#### Upload file on service node with filename=shadowname")
+        print("#### Encrypt a file and upload it. The node sees neither its name nor what is in it")
         print(" ./upload <path to your file to upload>")
-        print(" ./upload pub <path to your file to upload>")
-        print(" ./upload public <path to your file to upload>")
+        print(" ./upload enc <path to your file to upload>")
 
     def process(self):
 
         if ARGS.args(['help']) or ARGS.args(['-h']):
             self.__manual()
 
-        elif ARGS.args(['enc', str]) or ARGS.args(['encrypt', str]):
-            filepath = sys.argv[2]
+        elif ARGS.args([str]) or ARGS.args(['enc', str]) or ARGS.args(['encrypt', str]):
+            filepath = sys.argv[-1]
 
             fm = Container.FileManager()
             
             try:
+                fm.initKeys()
                 fm.UploadEncrypt(filepath)
                 fm.saveKeys()
 
             except FileNotExist as e:
                 print("File '{}' does not exist".format(e.filename))
+                sys.exit(1)
             except NodeNotSelected as e:
                 print("Node '{}' is not joined".format(e.node_url))
                 print("RUN ./node sel node-url")
+                sys.exit(1)
             except MyNodesFileDoesNotExist as e:
                 print("MY NODES file not found.")
-                print("RUN ./node set node-url")
-            except NodesFileDoesNotExist as e:
-                print("NODES LIST file not found.")
-                print("RUN ./nodes-update node node-url")
-            except NodeNotFound as e:
-                print("NODE '{}' is not in nodes list".format(e.node))
-            except NodeError as e:
-                print("Error on remote node: " + e.error)
-            except AuthError as e:
-                print("Responce verification error")
-
-
-        elif ARGS.args([str]) or ARGS.args(['pub', str]):
-            if len(sys.argv) == 3:
-                filepath = sys.argv[2]
-            else:
-                filepath = sys.argv[1]
-
-            fm = Container.FileManager()
-            fm.initKeys()
-            
-            try:
-                fm.upload(filepath)
-                fm.saveKeys()
-
-            except FileNotExist as e:
-                print("File '{}' does not exist".format(e.filename))
-            except NodeNotSelected as e:
-                print("Node '{}' is not joined".format(e.node_url))
                 print("RUN ./node sel node-url")
-            except MyNodesFileDoesNotExist as e:
-                print("MY NODES file not found.")
-                print("RUN ./node set node-url")
+                sys.exit(1)
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
             except NodeNotFound as e:
                 print("NODE '{}' is not in nodes list".format(e.node))
+                sys.exit(1)
             except NodeError as e:
-                print("Error on remote node: " + e.error)
+                print("Error: " + e.error)
+                sys.exit(1)
             except AuthError as e:
-                print("Responce verification error")
+                print("The answer is not signed by this node")
+                sys.exit(1)
+
+
+        elif ARGS.args(['pub', str]) or ARGS.args(['public', str]):
+            print("Files are never sent readable. Nothing was uploaded.")
+            print("RUN ./upload <path to your file to upload>")
+            sys.exit(1)
+
         else:
             self.__manual()
 

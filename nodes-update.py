@@ -30,7 +30,7 @@ from NessKeys.keys.MyNodes import MyNodes
 
 import getpass
 import lxml.etree as etree
-import requests
+from ness import Web
 
 from ness.BlockchainRPC import BlockchainRPC
 
@@ -44,16 +44,16 @@ class NodesUpdater:
         print("### DESCRIPTION:")
         print("  Service node list update from blockchain or remote node")
         print("### USAGE:")
-        print("#### Update from blockchain (if RPC connection settings olready exist)")
+        print("#### Update from blockchain (if RPC connection settings already exist)")
         print(" ./nodes-update blockchain")
         print(" ./nodes-update blk")
         # print("#### Update from blockchain (connect to Emercoin RPC and save connection settings)")
         # print(" ./nodes-update blk rpc-host rpc-port rpc-user rpc-password")
         print("#### Update from remote node")
         print(" ./nodes-update node <remote-node-url>")
-        print("#### Update from remote node (random node fron existing nodes list)")
+        print("#### Update from remote node (random node from existing nodes list)")
         print(" ./nodes-update node")
-        print("#### Auto update (try to update from random node, on error try to update from blockchain")
+        print("#### Auto update (from the blockchain, and from a random node if there is no blockchain here)")
         print("./nodes-update")
 
     def listNodesFromBlockchain(self, ip: str, port: int, user: str, password: str) -> dict:
@@ -71,10 +71,11 @@ class NodesUpdater:
             worm_text = record_full['result']['value']
             
             try:
-                worm = etree.XML(worm_text)
+                worm = etree.XML(worm_text, etree.XMLParser(resolve_entities=False, no_network=True))
                 node = worm.find("node")
                 
-                if node.attrib['type'].lower() == 'ness' and 'url' in node.attrib and 'public' in node.attrib and 'verify' in node.attrib and 'nonce' in node.attrib and 'master-user' in node.attrib and 'services' in node.attrib and 'tariff' in node.attrib:
+                # A record speaks only for the address in its own name
+                if node.attrib['type'].lower() == 'ness' and node.attrib.get('url') == name and 'public' in node.attrib and 'verify' in node.attrib and 'nonce' in node.attrib and 'master-user' in node.attrib and 'services' in node.attrib and 'tariff' in node.attrib:
                     nd = {
                         'url': node.attrib['url'],
                         'public': node.attrib['public'],
@@ -106,7 +107,7 @@ class NodesUpdater:
         # result = ns.nodesList(node_url)
         node_url = node_url.rstrip('/') + '/node/nodes'
 
-        result = json.loads(requests.get(node_url, verify=False).text)
+        result = json.loads(Web.get(node_url).text)
         
         if result['result'] == 'data':
             return result['data']
@@ -139,9 +140,9 @@ class NodesUpdater:
         nodes_list = []
 
         for url in nodes:
-            if nodes[url]['type'].lower() == 'ness' and 'url' in nodes[url] and 'public' in nodes[url] and 'verify' in nodes[url] and 'nonce' in nodes[url] and 'master' in nodes[url] and 'services' in nodes[url] and 'tariff' in nodes[url]:
+            if nodes[url]['type'].lower() == 'ness' and nodes[url].get('url') == url and 'public' in nodes[url] and 'verify' in nodes[url] and 'nonce' in nodes[url] and 'master' in nodes[url] and 'services' in nodes[url] and 'tariff' in nodes[url]:
                 
-                if 'network' in nodes[url]:
+                if not 'network' in nodes[url]:
                     nodes[url]['network'] = 'inet'
 
                 nodes_list.append(nodes[url])
@@ -154,35 +155,28 @@ class NodesUpdater:
         return True
 
     def updateNodes(self):
+            # The chain says who the nodes are. A node is only asked when there is no chain here.
             try:
-                self.updateNodesFromRemoteNode()
-                return True
+                print("### Updating nodes list from blockchain")
+                return self.updateNodesFromBlockchain()
+            except BlockchainSettingsFileNotExist as e:
+                print("Blockchain settings not found.")
+            except NodeError as e:
+                print ("* Emercoin Core: '{}'".format(e.error))
+            except Exception as e:
+                print ("* Error '{}'".format(str(e)))
+
+            try:
+                return self.updateNodesFromRemoteNode()
+            except NodesFileDoesNotExist as e:
+                print("NODES LIST file not found.")
+                print("RUN ./nodes-update node node-url")
             except EmptyNodesList as e:
                 print ("* Failed to list nodes from remote node")
             except NodeError as e:
                 print ("* Node error '{}'".format(e.error))
-            # except NodesFileDoesNotExist as e:
-            #     print("NODES LIST file not found.")
-            #     print("RUN ./nodes-update node node-url")
-            #     print("OR")
-            #     print("RUN ./nodes-update blk rpc-host rpc-port rpc-user rpc-password")
             except Exception as e:
                 print ("* Error '{}'".format(str(e)))
-
-
-            try:
-                print("### Updating nodes list from blockchain")
-                self.updateNodesFromBlockchain()
-            except BlockchainSettingsFileNotExist as e:
-                print("Blockchain settings not found.")
-                print("RUN ./nodes-update blk rpc-host rpc-port rpc-user rpc-password")
-            except Exception as e:
-                if str(e) == 'Expecting value: line 1 column 1 (char 0)':
-                    print (" * Authentication error")
-                    print ("Check RPC connection")
-                    print ("Edit files '~/.privateness-keys/blockchain-rpc.key.json' and '~/.emercoin/emercoin.conf'")
-                else:
-                    print ("* Error '{}'".format(str(e)))
 
     def process(self):
         km = Container.KeyManager()
@@ -205,7 +199,10 @@ class NodesUpdater:
                 self.updateNodesFromBlockchain()
             except BlockchainSettingsFileNotExist as e:
                 km.saveBlockchainSettings('127.0.0.1', 6662, 'rpcuser', 'rpcpassword')
-                self.updateNodesFromBlockchain()
+                print("Write the rpcuser and rpcpassword of your emercoin.conf into")
+                print("{}/{} and run this again.".format(km.directory, BlockchainRpcKey.filename()))
+            except NodeError as e:
+                print ("* Emercoin Core: '{}'".format(e.error))
             except Exception as e:
                 if str(e) == 'Expecting value: line 1 column 1 (char 0)':
                     print (" * Authentication error")
@@ -222,8 +219,10 @@ class NodesUpdater:
                 self.updateNodesFromRemoteNode(node_name)
             except NodeError as e:
                 print ("* Node error '{}'".format(e.error))
+                sys.exit(1)
             except Exception as e:
                 print ("* Error '{}'".format(str(e)))
+                sys.exit(1)
 
         elif ARGS.args(['node']):
             try:
@@ -232,12 +231,16 @@ class NodesUpdater:
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
             except EmptyNodesList as e:
                 print ("* Empty nodes list in nodes.json file")
+                sys.exit(1)
             except NodeError as e:
                 print ("* Node error '{}'".format(e.error))
+                sys.exit(1)
             except Exception as e:
                 print ("* Error '{}'".format(str(e)))
+                sys.exit(1)
 
         elif len(sys.argv) == 2 and (sys.argv[1].lower() == 'help' or sys.argv[1].lower() == '-h'):
             self.__manual()

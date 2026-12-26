@@ -6,6 +6,9 @@ from ..interfaces.NessKey import NessKey
 
 class Nodes(NessKey):
 
+    def __init__(self):
+        self.__nodes = []
+
     def load(self, keydata: dict):
         map = {
             "filedata": {

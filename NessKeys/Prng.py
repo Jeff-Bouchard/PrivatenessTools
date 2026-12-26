@@ -165,6 +165,7 @@ class UhePrng:
 		self.hash(str(time.time()) + ' ' + ''.join(args) + str(random.random()))
 
 	def generate(self, rng: int, count: int):
+		# The same seed always gives the same numbers: a backup key is found again with it
 		result = []
 		self.init_state()  # init the PRNG and its private hash function
 		self.hash_string(self.seed)
@@ -174,11 +175,6 @@ class UhePrng:
 		# file = open('/dev/random', 'rb')
 
 		for i in range(0, count - 1):
-			# rand = file.read(1024)
-			rand = b64encode(os.urandom(1024)).decode('utf-8')
-
-			self.add_entropy(rand)
-
 			result.append(self.random(rng))
 
 		# file.close()

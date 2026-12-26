@@ -1,99 +1,70 @@
+import math
+import os
+import re
+
 import NessKeys.interfaces.Cryptor as Cryptor
 from NessKeys.interfaces.output import output as ioutput
-import os, math
-import time
+from NessKeys.Sealed import seal, unseal, write_whole, is_sealed, PLAIN, Broken
 
 from framework.GLOBAL import GLOBAL
 
+
 class BlockCryptor:
-    def __init__(self, cryptor: Cryptor, key: bytes, output: ioutput, block_size = 1048576):
+    """Files. New ones are sealed (Sealed.py). The cipher and its short key only open old ones."""
+
+    def __init__(self, cryptor: Cryptor, secret: bytes, output: ioutput, block_size = 1048576):
         self.block_size = block_size
         self.cryptor = cryptor
         self.output = output
-        self.key = key
+        self.secret = secret
+
+    def __tick(self, filename: str, what: str):
+        blocks = max(1, math.ceil(os.path.getsize(filename) / PLAIN))
+
+        def tick(done: int):
+            if GLOBAL.halt:
+                print("* {} stopped *".format(what))
+                GLOBAL.fn_halt()
+                exit()
+            if GLOBAL.fn_paused():
+                print("* {} paused *".format(what))
+                exit()
+            GLOBAL.fn_progress(min(100, round(done * 100 / blocks)))
+
+        return tick
 
     def encrypt(self, filename_in: str, filename_out: str):
-        filesize = os.path.getsize(filename_in)
-        rbc = self.block_size - self.cryptor.getBlockAddition()
-        blocks = math.ceil(filesize / rbc)
-        
-        f_in = open(filename_in, "rb")
-        f_out = open(filename_out, "ab")
+        with open(filename_in, "rb") as f_in:
+            write_whole(filename_out, lambda f_out: seal(f_in, f_out, self.secret, self.__tick(filename_in, "Encryption"), os.path.basename(filename_out)))
 
-        filesize = os.path.getsize(filename_out)
-        blocks_start = math.ceil(filesize / self.block_size)
-
-        f_in.seek(rbc * blocks_start)
-
-        for i in range(blocks_start, blocks):
-            if GLOBAL.halt:
-                f_in.close()
-                f_out.close()
-                print("* Encryption stopped *")
-                if GLOBAL.fn_halt:
-                    GLOBAL.fn_halt()
-                exit()
-
-            if GLOBAL.fn_paused and GLOBAL.fn_paused():
-                f_in.close()
-                f_out.close()
-                print("* Encryption paused *")
-                exit()
-
-            block = f_in.read(rbc)
-            encrypted_block = self.cryptor.encrypt(block, self.key)
-            f_out.write(encrypted_block)
-
-            if i > 0:
-                GLOBAL.fn_progress(round(i*100/blocks))
-
-            # time.sleep(1)
-
-        f_in.close()
-        f_out.close()
-
-        if GLOBAL.fn_progress:
-            GLOBAL.fn_progress(100)
-
+    def check(self, filename: str):
+        """Opens the whole file again without keeping anything. Raises Broken."""
+        with open(filename, "rb") as f_in:
+            unseal(f_in, None, self.secret, name=os.path.basename(filename))
 
     def decrypt(self, filename_in: str, filename_out: str):
-        filesize = os.path.getsize(filename_in)
-        blocks = math.ceil(filesize / self.block_size)
-        
-        f_in = open(filename_in, "rb")
-        f_out = open(filename_out, "ab")
+        with open(filename_in, "rb") as f_in:
+            sealed = is_sealed(f_in.read(8))
+            # Only a file an older version named (abcd.12) may be in the old format. A node can't choose it.
+            if not sealed and not re.fullmatch(r"[a-z]{4}\.\d\d", os.path.basename(filename_in)):
+                raise Broken("not a sealed file")
+            f_in.seek(0)
+            tick = self.__tick(filename_in, "Decryption")
+            write_whole(filename_out, lambda f_out:
+                unseal(f_in, f_out, self.secret, tick, os.path.basename(filename_in)) if sealed else self.__old(f_in, f_out, tick))
 
-        filesize = os.path.getsize(filename_out)
-        rbc = self.block_size - self.cryptor.getBlockAddition()
-        blocks_start = math.ceil(filesize / rbc)
+        if not sealed:
+            self.output.line("")
+            self.output.line("This file comes from an older version, which could not tell whether a file was altered.")
+            self.output.line("Look at it, then upload it again.")
 
-        f_in.seek(self.block_size * blocks_start)
-
-        for i in range(blocks_start, blocks):
-            if GLOBAL.halt:
-                f_in.close()
-                f_out.close()
-                print("* Decryption stopped *")
-                if GLOBAL.fn_halt:
-                    GLOBAL.fn_halt()
-                exit()
-
-            if GLOBAL.fn_paused and GLOBAL.fn_paused():
-                f_in.close()
-                f_out.close()
-                print("* Decryption paused *")
-                exit()
-
+    def __old(self, f_in, f_out, tick):
+        key = self.secret[:self.cryptor.getBlockSize()]
+        done = 0
+        while True:
             block = f_in.read(self.block_size)
-            decrypted_block = self.cryptor.decrypt(block, self.key)
-            f_out.write(decrypted_block)
-            if GLOBAL.fn_progress and i > 0:
-                GLOBAL.fn_progress(round(i*100/blocks))
-
-            # time.sleep(1)
-
-        f_in.close()
-        f_out.close()
-
-        if GLOBAL.fn_progress:
-            GLOBAL.fn_progress(100)
+            if not block:
+                return
+            f_out.write(self.cryptor.decrypt(block, key))
+            done += 1
+            tick(done)

@@ -2,6 +2,6 @@
 class GLOBAL:
     halt = False
 
-    fn_progress = False
-    fn_halt = False
-    fn_paused = False
+    fn_progress = lambda percent: None
+    fn_halt = lambda: None
+    fn_paused = lambda: False

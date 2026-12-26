@@ -7,7 +7,7 @@ import urllib.parse
 from Crypto.Hash import SHA256
 from Crypto.Random import get_random_bytes
 import datetime
-import requests
+from ness import Web
 
 import uuid
 import NessKeys.Prng as prng
@@ -91,7 +91,7 @@ class Backup:
 
             key = manager.KeyFromSeed(seed.strip())
 
-            encr = requests.get(address, verify=False).content
+            encr = Web.get(address).content
 
             try:
                 ekey_text = manager.unpack(encr, key)

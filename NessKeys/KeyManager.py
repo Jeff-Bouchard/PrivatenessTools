@@ -1,5 +1,6 @@
 import math
 import random
+import secrets
 import time
 import os
 import glob
@@ -69,7 +70,8 @@ class KeyManager:
         self.directory = str(Path.home()) + "/.privateness-keys"
 
         if not os.path.exists(self.directory):
-            os.mkdir(self.directory)
+            os.mkdir(self.directory, 0o700)
+        os.chmod(self.directory, 0o700)
 
         keys = glob.glob(self.directory + '/*.json')
 
@@ -119,7 +121,7 @@ class KeyManager:
         if keydata != False:
             userskey.load(keydata)
 
-        if userskey.findUser(username) != False:
+        if keydata != False and userskey.findUser(username) != False:
             raise UserExist(username)
 
         key_pair = self.__keypair(entropy)
@@ -178,6 +180,9 @@ class KeyManager:
         filename = self.fileName(myNodesKey.getFilename())
 
         keydata = self.__storage.restore(filename)
+
+        if keydata == False:
+            raise NodeNotSelected('')
 
         myNodesKey.load(keydata)
 
@@ -330,8 +335,8 @@ class KeyManager:
 
     def unpack(self, data: str, key: str):
         cryptor = CryptorMaker.make('aes')
-        tcr = TextCryptor(cryptor, bytes(key, 'utf-8') [:cryptor.getBlockSize()])
-        return tcr.decrypt(bytes(data))
+        tcr = TextCryptor(cryptor, bytes(key, 'utf-8'))
+        return tcr.decrypt(bytes(data)).decode('utf-8')
 
     def unpackKeysPassword(self, filename: str, password: str = 'qwerty123', dir = ""):
         cryptor = CryptorMaker.make('salsa20')
@@ -391,7 +396,7 @@ class KeyManager:
         cipher = EncryptedKey.getCipher()
 
         cryptor = CryptorMaker.make(cipher)
-        pc = TextCryptor(cryptor, key [:cryptor.getBlockSize()])
+        pc = TextCryptor(cryptor, key)
 
         try:
             i = 0
@@ -416,7 +421,7 @@ class KeyManager:
 
     def packKeysKey(self, keysFiles: list, cipher: str, key: bytes) -> Encrypted:
         cryptor = CryptorMaker.make(cipher)
-        pc = TextCryptor(cryptor, key [:cryptor.getBlockSize()])
+        pc = TextCryptor(cryptor, key)
         keys = []
         crc = []
 
@@ -539,6 +544,9 @@ class KeyManager:
         return self.fileExists(Nodes.filename())
 
     def getNodesKey(self):
+        if not self.hasNodesList():
+            return Nodes()
+
         nodedata = self.__storage.restore(self.fileName(Nodes.filename()))
         nodes = Nodes()
         nodes.load(nodedata)
@@ -571,6 +579,19 @@ class KeyManager:
         self.__storage.save(key.compile(), self.fileName(BlockchainRpcKey.filename()))
 
     def getBlockchainSettings(self) -> dict:
+        # The NESS hub's chain gate: reads names, needs no password
+        if os.environ.get('CHAIN_GATE_PORT', '') != '':
+            return {'host': '127.0.0.1', 'port': int(os.environ['CHAIN_GATE_PORT']), 'user': 'reader', 'password': 'none'}
+
+        # Emercoin Core on this machine, with the cookie it writes at every start
+        cookie = os.environ.get('EMERCOIN_COOKIE_FILE', '')
+
+        if cookie != '' and os.path.exists(cookie):
+            with open(cookie) as f:
+                user, password = f.read().strip().split(':', 1)
+
+            return {'host': os.environ.get('EMERCOIN_HOST', '127.0.0.1'), 'port': int(os.environ.get('EMERCOIN_PORT', 6662)), 'user': user, 'password': password}
+
         filename = self.fileName(BlockchainRpcKey.filename())
 
         if not os.path.exists(filename):
@@ -1045,14 +1066,5 @@ class KeyManager:
         return self.getSettingsKey().getCipher()
 
     def genShadowname(self):
-        alphabet_1 = ('q','w','r','t','y','p','s','d','f','g','h','k','l','z','x','c','v','b','n','m')
-        alphabet_2 = ('e','u','i','o','a')
-
-        random.seed(time.time())
-        rand = math.floor(random.uniform(11, 99))
-
-        return random.choice(alphabet_1) + \
-            random.choice(alphabet_1) + \
-            random.choice(alphabet_1) + \
-            random.choice(alphabet_2) + '.' + str(rand)
+        return secrets.token_hex(12) + '.' + secrets.token_hex(2)
 

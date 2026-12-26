@@ -70,6 +70,7 @@ class Noder:
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
 
             exit(0)
 
@@ -115,6 +116,7 @@ class Noder:
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
 
         elif ARGS.args(['select', str]) or ARGS.args(['sel', str]) or ARGS.args(['sl', str]):
             try:
@@ -130,15 +132,20 @@ class Noder:
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
             except UsersKeyDoesNotExist as e:
                 print("Users key not found")
                 print("RUN user generation (./keygen user ......)")
+                sys.exit(1)
             except NodeNotFound as e:
                 print("NODE '{}' is not in nodes list".format(e.node))
+                sys.exit(1)
             except NodeError as e:
-                print("Error on remote node: {}".format(e.error))
+                print("Error: {}".format(e.error))
+                sys.exit(1)
             except AuthError as e:
-                print("Responce verification error")
+                print("The answer is not signed by this node")
+                sys.exit(1)
 
         elif ARGS.args(['about', str]):
             try:
@@ -149,15 +156,20 @@ class Noder:
             except NodesFileDoesNotExist as e:
                 print("NODES LIST file not found.")
                 print("RUN ./nodes-update node node-url")
+                sys.exit(1)
             except UsersKeyDoesNotExist as e:
                 print("Users key not found")
                 print("RUN user generation (./keygen user ......)")
+                sys.exit(1)
             except NodeNotFound as e:
                 print("NODE '{}' is not in nodes list".format(e.node))
+                sys.exit(1)
             except NodeError as e:
-                print("Error on remote node: {}".format(e.error))
+                print("Error: {}".format(e.error))
+                sys.exit(1)
             except AuthError as e:
-                print("Responce verification error")
+                print("The answer is not signed by this node")
+                sys.exit(1)
 
         elif len(sys.argv) == 2 and sys.argv[1].lower() == 'userinfo':
             # TODO: ENodeNotSelected
@@ -242,17 +254,23 @@ class Noder:
             except MyNodesFileDoesNotExist as e:
                 print("MY NODES file not found.")
                 print("RUN ./node select <node-url>")
+                sys.exit(1)
             except NodeNotSelected as e:
                 print("Node not selected")
                 print("RUN ./node select <node-url>")
+                sys.exit(1)
             except UserNotFound as e:
                 print("User '{}' is not in users list".format(e.username))
+                sys.exit(1)
             except NodeNotFound as e:
                 print("NODE '{}' is not in nodes list".format(e.node))
+                sys.exit(1)
             except NodeError as e:
-                print("Error on remote node: {}".format(e.error))
+                print("Error: {}".format(e.error))
+                sys.exit(1)
             except AuthError as e:
-                print("Responce verification error")
+                print("The answer is not signed by this node")
+                sys.exit(1)
 
         elif len(sys.argv) == 5 and sys.argv[1].lower() == 'withdraw':
             # TODO: ENodeNotSelected
@@ -265,17 +283,23 @@ class Noder:
             except MyNodesFileDoesNotExist as e:
                 print("MY NODES file not found.")
                 print("RUN ./node select <node-url>")
+                sys.exit(1)
             except NodeNotSelected as e:
                 print("Node not selected")
                 print("RUN ./node select <node-url>")
+                sys.exit(1)
             except UserNotFound as e:
                 print("User '{}' is not in users list".format(e.username))
+                sys.exit(1)
             except NodeNotFound as e:
                 print("NODE '{}' is not in nodes list".format(e.node))
+                sys.exit(1)
             except NodeError as e:
-                print("Error on remote node: {}".format(e.error))
+                print("Error: {}".format(e.error))
+                sys.exit(1)
             except AuthError as e:
-                print("Responce verification error")
+                print("The answer is not signed by this node")
+                sys.exit(1)
 
         elif len(sys.argv) == 3 and sys.argv[1].lower() == 'info':
             node_url = sys.argv[2]

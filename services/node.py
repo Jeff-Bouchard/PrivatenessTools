@@ -11,7 +11,7 @@ import json
 from ness.NessAuth import NessAuth
 import math
 import os
-import requests
+from ness import Web
 
 from NessKeys.interfaces.output import output as ioutput
 
@@ -36,7 +36,7 @@ class node:
         self.output = output
 
     def nodePing(self, node_url: str) -> dict:
-        r = requests.get(node_url + '/node/nodes', verify=False)
+        r = Web.get(node_url + '/node/nodes')
 
         if r.status_code != 200:
             return False
@@ -49,7 +49,7 @@ class node:
         return True
 
     def nodeInfo(self, node_url: str) -> dict:
-        info = requests.get(node_url + '/node/info', verify=False).text
+        info = Web.get(node_url + '/node/info').text
 
         try:
             info = json.loads(info)
@@ -63,10 +63,10 @@ class node:
 
 
     def nodesList(self, node_url: str) -> dict:
-        return json.loads(requests.get(node_url + '/node/about', verify=False).text)
+        return json.loads(Web.get(node_url + '/node/about').text)
 
     def about(self, node_url: str) -> dict:
-        return requests.get(node_url + '/node/about', verify=False).text
+        return Web.get(node_url + '/node/about').text
 
     def join(self, node_name: str):
         currentNode = self.Nodes.findNode(node_name)
@@ -161,7 +161,7 @@ class node:
             return False
 
     def exist(self, node_url: str, username: str) -> bool:
-        result = requests.get(node_url + '/node/exist/' + username, verify=False).text
+        result = Web.get(node_url + '/node/exist/' + username).text
         result = json.loads(result)
         return result['info']['exists']
 

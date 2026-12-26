@@ -187,6 +187,11 @@ class Keygen:
 
             manager = Container.KeyManager()
 
+            if manager.getBackupKey():
+                print("There is a backup key already. Another one would make your backups and file lists unreadable.")
+                print("RUN ./backup seed to see its seed")
+                sys.exit(1)
+
             bkey = manager.createBackupKey('node', '', entropy)
 
             print("Write down a seed to paper or password manager:")

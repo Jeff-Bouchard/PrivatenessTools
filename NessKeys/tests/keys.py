@@ -147,7 +147,6 @@ keydata = {
 key = Users()
 key.load(keydata)
 kd = key.compile()
-keydata['worm'] = kd['worm']
 keydump = key.serialize()
 keystr = json.dumps(keydata)
 

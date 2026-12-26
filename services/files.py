@@ -10,6 +10,8 @@ from NessKeys.exceptions.NodeError import NodeError
 from NessKeys.exceptions.AuthError import AuthError
 
 from Crypto.Hash import SHA3_256
+from NessKeys.Sealed import is_sealed, Broken
+from ness import Web
 from base64 import b32encode
 from base64 import b32decode
 
@@ -81,33 +83,28 @@ class files:
             shadowname)
 
         if result['result'] == 'error':
-            self.err = result['error']
-        else:
-            if self.auth.verify_two_way_result(currentNode['verify'], result):
-                files = json.loads(
-                    self.auth.decrypt_two_way_result(
-                        result, 
-                        self.Users.getPrivateKey()))['files']
+            raise NodeError(result['error'])
 
-                return files
-            else:
-                self.err = " Verifying signature failed "
+        if not self.auth.verify_two_way_result(currentNode['verify'], result):
+            raise AuthError()
 
-                return False
+        # PHP writes an empty list as []
+        return json.loads(self.auth.decrypt_two_way_result(result, self.Users.getPrivateKey()))['files'] or {}
 
-        return True
+    def upload(self, filepath: str, file_shadowname: str, fresh: bool = False):
+        with open(filepath, 'rb') as f:
+            if not is_sealed(f.read(8)):
+                Web.stop('a readable file was about to be sent.')
 
-    def upload(self, filepath: str, file_shadowname: str):
         myNode = self.myNodes.findNode(self.username, self.node_name)
         currentNode = self.nodes.findNode(self.node_name) 
-        filename = os.path.basename(filepath)  
         
         if currentNode == False:
             raise NodeNotFound(self.node_name)
 
         shadowname = myNode['shadowname']
 
-        url = currentNode['url'] + "/files/touch"
+        url = currentNode['url'] + ("/files/rewrite" if fresh else "/files/touch")
 
         result = self.auth.get_by_two_way_encryption(
             url, 
@@ -132,8 +129,11 @@ class files:
                 uploaded = fileinfo['size']
                 file_size = os.path.getsize(filepath)
 
-                if uploaded >= file_size:
-                    self.output.line (" *** Olready uploaded *** ")
+                if uploaded > file_size:
+                    return self.upload(filepath, file_shadowname, True)
+
+                if uploaded == file_size:
+                    self.output.line (" *** Already uploaded *** ")
                     return True
 
                 blocks = math.ceil((file_size - uploaded) / self.block_size)
@@ -172,10 +172,8 @@ class files:
                         self.Users.getNonce())
 
                     if result['result'] == 'error':
-                        self.output.line("")
-                        self.output.line(" ~~~ Upload failed ~~~ ")
-                        self.output.line(result['error'])
-                        return False
+                        file.close()
+                        raise NodeError(result['error'])
                     else:
                         if (blocks_uploaded + i) > 0:
                             GLOBAL.fn_progress(round((blocks_uploaded + i)*100/blocks_total))
@@ -184,16 +182,17 @@ class files:
 
                 file.close()
 
+                there = self.dir().get(file_shadowname, {}).get('size')
+                if there != file_size:
+                    raise NodeError("the node holds {} of {} bytes. Run the command again".format(there, file_size))
+
                 GLOBAL.fn_progress(100)
 
                 self.output.line ('')
                 self.output.line (" *** UPLOADED *** ")
                 self.output.line ("File shadowname: " + file_shadowname)
             else:
-                self.output.line(" ~~~ list command FAILED ~~~ ")
-                self.output.line(" Verifying signature failed ")
-
-                return False
+                raise AuthError()
 
         return True
 
@@ -216,8 +215,7 @@ class files:
             {'file_id': file_id})
 
         if result['result'] == 'error':
-            self.output.line(" ~~~ fileinfo command FAILED ~~~ ")
-            self.output.line(result['error'])
+            raise NodeError(result['error'])
         else:
             if self.auth.verify_two_way_result(currentNode['verify'], result):
 
@@ -225,16 +223,17 @@ class files:
 
                 fileinfo['dl'] = currentNode['url'] + "/files/download/" + shadowname + "/" + fileinfo['id'] + "/" + self.auth.auth_id(self.Users.getPrivateKey(), currentNode['url'], currentNode["nonce"], self.Users.getUsername(), self.Users.getNonce())
 
-                fileinfo['pub'] = currentNode['url'] + "/files/pub/" + fileinfo['id'] + "-" + shadowname + "-" + self.auth.alternative_id(self.Users.getPrivateKey(), currentNode['url'], currentNode["nonce"], self.Users.getUsername(), self.Users.getNonce())
+                fileinfo['pub'] = self.__share(currentNode['url'], shadowname, fileinfo['filename'])
 
                 return fileinfo
             else:
-                self.output.line(" ~~~ fileinfo command FAILED ~~~ ")
-                self.output.line(" Verifying signature failed ")
-
-                return False
+                raise AuthError()
 
         return True
+
+    def __share(self, url: str, user_shadowname: str, filename: str) -> str:
+        name = SHA3_256.new(bytes(user_shadowname + '-' + filename, 'utf-8')).digest()
+        return url + '/files/pub/' + b32encode(name).decode('utf-8')
 
     def fileinfo(self, shadowname: str):
         dir = self.dir()
@@ -321,8 +320,10 @@ class files:
 
         size = fileinfo['size']
 
-        f = open(real_filename, 'ab')
-        pos = f.tell()
+        pos = os.path.getsize(real_filename) if os.path.exists(real_filename) else 0
+        if pos >= size:                     # nothing to go on with: start over
+            pos = 0
+        f = open(os.open(real_filename, os.O_WRONLY | os.O_CREAT | (os.O_APPEND if pos else os.O_TRUNC), 0o600), 'ab' if pos else 'wb')
         # print (size, pos, filename, real_filename)
         blocks_downloaded = round(pos / self.block_size)
 
@@ -337,7 +338,10 @@ class files:
             shadowname, 
             self.Users.getNonce(), 
             headers)
-        # self.output.line(responce.status_code)
+        # Only the bytes that were asked for. An error page is not a file.
+        if responce.status_code != (206 if pos else 200) and not (pos == 0 and responce.status_code == 206):
+            f.close()
+            raise NodeError("answered {} instead of the file".format(responce.status_code))
         i = 0
         for block in responce.iter_content(chunk_size = self.block_size):
             if GLOBAL.halt:
@@ -352,7 +356,7 @@ class files:
                 exit()
                 
             f.write(block)
-            GLOBAL.fn_progress( round( ((blocks_downloaded + i) * self.block_size * 100) / size ) )
+            GLOBAL.fn_progress(min(100, round((blocks_downloaded + i) * self.block_size * 100 / max(1, size))))
             i += 1
 
             # time.sleep(1)
@@ -361,7 +365,11 @@ class files:
 
         f.close()
 
-        # os.rename(filename, real_filename)
+        got = os.path.getsize(real_filename)
+        if got != size:
+            if got > size:
+                os.remove(real_filename)
+            raise NodeError("{} of {} bytes arrived. Run the command again".format(got, size))
 
         self.output.line("")
         self.output.line(" *** DOWNLOAD OK *** ")
@@ -388,17 +396,13 @@ class files:
             {'file_id': file_id})
         
         if result['result'] == 'error':
-            self.output.line(" ~~~ remove command FAILED ~~~ ")
-            self.output.line(result['error'])
+            raise NodeError(result['error'])
         else:
             if self.auth.verify_two_way_result(currentNode['verify'], result):
                 self.output.line(" *** File removed *** ")
                 return True
             else:
-                self.output.line(" ~~~ remove command FAILED ~~~ ")
-                self.output.line(" Verifying signature failed ")
-
-                return False
+                raise AuthError()
 
 
     def download(self, shadowname: str, path: str = ''):
@@ -409,7 +413,8 @@ class files:
 
             if shadowname != file['filename']:          
                 decr_path = os.getcwd() + '/_dec/'
-                self.__download(dir[shadowname]['id'], file['filename'], decr_path)
+                os.makedirs(decr_path, 0o700, exist_ok=True)
+                self.__download(dir[shadowname]['id'], shadowname, decr_path)
             else:
                 self.__download(dir[shadowname]['id'], file['filename'], path)
 
@@ -479,11 +484,7 @@ class files:
                     dirf = dir[shadowname]
 
                     if shadowname == file['filename']:
-                        h_obj = SHA3_256.new()
-                        h_obj.update( bytes(node_shadowname + '-' + shadowname, "utf-8"))
-                        hashstring = b32encode(h_obj.digest()).decode('utf-8')
-                        # pub = currentNode['url'] + "/files/pub/" + dirf['id'] + "-" + node_shadowname + "-" + self.auth.alternative_id(self.Users.getPrivateKey(), currentNode['url'], currentNode["nonce"], self.Users.getUsername(), self.Users.getNonce())
-                        pub = currentNode['url'] + "/files/pub/" + hashstring
+                        pub = self.__share(currentNode['url'], node_shadowname, shadowname)
                     else:
                         pub = ""
 
@@ -507,6 +508,11 @@ class files:
     def raw(self):
         return self.dir()
 
+    def readable(self):
+        """Files an older version sent in clear: the node knows them by their own name."""
+        files, there = self.filesKey.getAllFiles(self.username, self.node_name), self.dir()
+        return [name for name in files if name == files[name]['filename'] and name in there]
+
     def jobs(self):
         myNode = self.myNodes.findNode(self.username, self.node_name)
         currentNode = self.nodes.findNode(self.node_name)
@@ -528,7 +534,7 @@ class files:
 
                 if shadowname == file['filename'] and shadowname in dir:
                     dirf = dir[shadowname]
-                    pub = currentNode['url'] + "/files/pub/" + dirf['id'] + "-" + node_shadowname + "-" + self.auth.alternative_id(self.Users.getPrivateKey(), currentNode['url'], currentNode["nonce"], self.Users.getUsername(), self.Users.getNonce())
+                    pub = self.__share(currentNode['url'], node_shadowname, shadowname)
                 else:
                     pub = "-"
 
@@ -558,17 +564,23 @@ class files:
         file = self.filesKey.getFile(self.username, self.node_name, shadowname)
         cryptor = CryptorMaker.make(self.node['cipher'])
 
-        filename = os.path.basename(filepath)
-        filename_out = os.getcwd() + '/_enc/' + filename
+        os.makedirs(os.getcwd() + '/_enc', 0o700, exist_ok=True)
+        filename_out = os.getcwd() + '/_enc/' + shadowname
         
-        bc = BlockCryptor(cryptor, bytes(self.node['key'][:cryptor.getBlockSize()], 'utf8'), self.output, self.block_size)
+        bc = BlockCryptor(cryptor, bytes(self.node['key'], 'utf8'), self.output, self.block_size)
+
+        # A sealed copy whose upload was interrupted: go on with that one, if the file is still the same.
+        if os.path.exists(filename_out) and os.path.getmtime(filename_out) > os.path.getmtime(filepath):
+            bc.check(filename_out)
+            return filename_out, False
 
         self.output.line("Encrypting file from {} to {}".format(filepath, filename_out))
         bc.encrypt(filepath, filename_out)
+        bc.check(filename_out)
         self.output.line ("")
         self.output.line (" *** ENCRYPTED *** ")
 
-        return filename_out
+        return filename_out, True
 
 
     def decrypt(self, shadowname: str, path: str = ''):
@@ -583,13 +595,20 @@ class files:
             if path != '' and path[-1] != '/':
                 path = path + '/'
 
-            from_filename = decr_path + file['filename']
-            to_filename = path + file['filename']
+            from_filename = decr_path + shadowname
+            to_filename = path + os.path.basename(file['filename'])
+
+            if os.path.exists(to_filename):
+                raise NodeError("{} is already here. Move it or give another folder. The sealed copy stays in _dec".format(to_filename))
             
-            bc = BlockCryptor(cryptor, bytes(self.node['key'][:cryptor.getBlockSize()], 'utf8'), self.output, self.block_size)
+            bc = BlockCryptor(cryptor, bytes(self.node['key'], 'utf8'), self.output, self.block_size)
 
             self.output.line("Decrypting file from {} to {}".format(from_filename, to_filename))
-            bc.decrypt(from_filename, to_filename)
+            try:
+                bc.decrypt(from_filename, to_filename)
+            except Broken as e:
+                os.remove(from_filename)
+                raise NodeError("{}: {}. Nothing was kept".format(shadowname, e))
             self.output.line ("")
             self.output.line (" *** DECRYPTED *** ")
             
@@ -620,10 +639,7 @@ class files:
             {'filename': self.auth.encrypt(file_shadowname, currentNode['public'])})
 
         if result['result'] == 'error':
-            # self.output.line(" ~~~ touch command FAILED ~~~ ")
-            # self.output.line(result['error'])
-            # raise NodeError(result['error'])
-            return False
+            raise NodeError(result['error'])
         else:
             if self.auth.verify_two_way_result(currentNode['verify'], result):
 
@@ -632,7 +648,7 @@ class files:
                     self.Users.getPrivateKey()))
 
                 cryptor = CryptorMaker.make(self.backupKey.getCipher())
-                tc = TextCryptor(cryptor, bytes(self.backupKey.getKey(), 'utf8') [:cryptor.getBlockSize()])
+                tc = TextCryptor(cryptor, bytes(self.backupKey.getKey(), 'utf8'))
                 data = tc.encrypt(bytes(data, 'utf8'))
 
                 url = currentNode['url'] + "/files/append/" + fileinfo['id']
@@ -646,6 +662,9 @@ class files:
                     self.Users.getUsername(), 
                     user_shadowname, 
                     self.Users.getNonce())
+
+                if result['result'] == 'error':
+                    raise NodeError(result['error'])
 
     # def downloadDecryptStringFromUrl(self, url: str) -> str:
     #     myNode = self.myNodes.findNode(self.username, self.node_name)
@@ -670,7 +689,7 @@ class files:
         
 
     #     cryptor = CryptorMaker.make(self.backupKey.getCipher())
-    #     tc = TextCryptor(cryptor, bytes(self.backupKey.getKey(), 'utf8') [:cryptor.getBlockSize()])
+    #     tc = TextCryptor(cryptor, bytes(self.backupKey.getKey(), 'utf8'))
     #     data = tc.decrypt(responce.content)
 
     #     return  data.decode('utf-8')
@@ -702,7 +721,10 @@ class files:
         
 
         cryptor = CryptorMaker.make(self.backupKey.getCipher())
-        tc = TextCryptor(cryptor, bytes(self.backupKey.getKey(), 'utf8') [:cryptor.getBlockSize()])
-        data = tc.decrypt(responce.content)
+        tc = TextCryptor(cryptor, bytes(self.backupKey.getKey(), 'utf8'))
+        try:
+            data = tc.decrypt(responce.content)
+        except (Broken, ValueError):
+            raise NodeError("the list of your files on the node was altered or is sealed with another seed. Nothing was changed here")
 
         return  data.decode('utf-8')
